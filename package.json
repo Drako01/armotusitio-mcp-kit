@@ -1,6 +1,6 @@
 {
 	"name": "@armotusitio/mcp-kit",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "Shared kit for the MCP servers of the ArmotuSitio extensions: one contract, safe paths, secret redaction, stable errors and a tool manifest checked against what the server serves.",
 	"license": "MIT",
 	"author": {
