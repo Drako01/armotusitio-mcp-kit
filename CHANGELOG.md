@@ -2,6 +2,13 @@
 
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-06
+
+### Fixed
+
+- `armotusitio-mcp-manifest` accepts a CommonJS bundle, where the default export arrives nested.
+- A server accepts tools with any typed output under TypeScript 6 and `exactOptionalPropertyTypes`.
+
 ## [0.1.1] - 2026-12-05
 
 ### Changed
