@@ -1,0 +1,63 @@
+{
+	"name": "@armotusitio/mcp-kit",
+	"version": "0.1.1",
+	"description": "Shared kit for the MCP servers of the ArmotuSitio extensions: one contract, safe paths, secret redaction, stable errors and a tool manifest checked against what the server serves.",
+	"license": "MIT",
+	"author": {
+		"name": "Alejandro Daniel Di Stefano",
+		"url": "https://armotusitio.com.ar"
+	},
+	"homepage": "https://armotusitio.com.ar",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Drako01/armotusitio-mcp-kit.git"
+	},
+	"bugs": {
+		"url": "https://github.com/Drako01/armotusitio-mcp-kit/issues"
+	},
+	"keywords": [
+		"armotusitio",
+		"mcp",
+		"model-context-protocol",
+		"vscode-extension",
+		"ai-tools"
+	],
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"bin": {
+		"armotusitio-mcp-manifest": "dist/manifest-cli.js"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"CHANGELOG.md",
+		"LICENSE"
+	],
+	"engines": {
+		"node": ">=20"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"test": "node --test test/*.test.ts",
+		"check": "npm run typecheck && npm test",
+		"prepublishOnly": "npm run check && npm run build"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "1.32.2",
+		"ajv": "^8.17.1"
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.0",
+		"typescript": "^5.9.0"
+	},
+	"publishConfig": {
+		"access": "public",
+		"provenance": true
+	}
+}
