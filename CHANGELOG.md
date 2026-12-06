@@ -7,6 +7,7 @@ All notable changes to this package are documented here. The format follows [Kee
 ### Fixed
 
 - `armotusitio-mcp-manifest` accepts a CommonJS bundle, where the default export arrives nested.
+- A server accepts tools with any typed output under TypeScript 6 and `exactOptionalPropertyTypes`.
 
 ## [0.1.1] - 2026-12-05
 

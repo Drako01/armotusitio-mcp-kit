@@ -56,7 +56,7 @@ export interface ServerDefinition {
 	/** The extension's short name, lower case (`probato`, `saturivo`); every tool name starts with it. */
 	name: string;
 	version: string;
-	tools: readonly ToolDefinition<never, never>[];
+	tools: readonly ToolDefinition<never, unknown>[];
 }
 
 const SERVER_NAME = /^[a-z][a-z0-9]*$/;

@@ -27,7 +27,7 @@ function failure(code: string, message: string): CallToolResult {
 }
 
 /** The MCP `tools/list` entry of a tool: exactly what the manifest records. */
-export function listedTool(tool: ToolDefinition<never, never>) {
+export function listedTool(tool: ToolDefinition<never, unknown>) {
 	return { name: tool.name, description: tool.description, inputSchema: tool.inputSchema, ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}), annotations: tool.annotations };
 }
 
