@@ -33,3 +33,8 @@ jobs:
       # Node 20 cannot run TypeScript tests directly; the build above already type-checks there.
       - if: matrix.node != 20
         run: npm test
+      # Once per run: known vulnerabilities in what consumers install, and the files that would be published.
+      - if: matrix.os == 'ubuntu-24.04' && matrix.node == 24
+        run: npm audit --omit=dev --audit-level=high
+      - if: matrix.os == 'ubuntu-24.04' && matrix.node == 24
+        run: npm pack --dry-run
