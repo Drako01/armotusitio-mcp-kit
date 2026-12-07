@@ -57,7 +57,7 @@ An MCP server is easy to write and easy to get wrong: a path that escapes the pr
 npm install @armotusitio/mcp-kit
 ```
 
-Requires Node.js 20 or later. The package is ESM only.
+Requires Node.js 20.3 or later. The package is ESM only.
 
 ## Quick start
 
@@ -134,7 +134,7 @@ armotusitio-mcp-manifest dist/mcp.js dist/mcp-tools.json           # write
 armotusitio-mcp-manifest dist/mcp.js dist/mcp-tools.json --check   # fail when stale
 ```
 
-The module must export its server definition as `default`. With `--check`, the command exits with a non-zero code and lists every difference when the manifest and the server disagree.
+The module must export its server definition as `default`. With `--check`, the command exits with code 1 and lists every difference when the manifest and the server disagree, or when the manifest cannot be read. Unknown flags and extra arguments exit with code 2 and change nothing.
 
 ## API
 
@@ -143,16 +143,26 @@ The module must export its server definition as `default`. With `--check`, the c
 | `defineTool(tool)` | Checks one tool against the contract and returns it. |
 | `defineServer(server)` | Checks the server name, semantic version, tool prefixes and duplicate names. |
 | `createServer(server, options?)` | Builds the MCP `Server` with validation, redaction, limits, timeout, cancellation and progress. Useful for tests with an in-memory transport. |
-| `serveStdio(server, options?)` | Creates the server and connects it to stdin/stdout. |
+| `serveStdio(server, options?)` | Checks that the project folder exists, creates the server and connects it to stdin/stdout. |
 | `ToolError(code, message)` | A failure reported on purpose, with a stable `EXT_*` code. |
+| `isToolError(value)` | True for a `ToolError`, also one from another copy of the kit. |
 | `KIT_ERRORS`, `isToolErrorCode(code)` | Kit-level error codes and the code format check. |
 | `resolveInProject(root, relative)` | Resolves a path and refuses it when it leaves the project. |
+| `isInside(root, candidate)` | Whether an absolute path is the root or below it. |
 | `projectRoot(env?)` | The project the server works on, from `ARMOTUSITIO_PROJECT_ROOT`. |
-| `redactSecrets(text)`, `redactDeep(value)` | Secret redaction for text and for nested values. |
+| `redactSecrets(text)`, `redactDeep(value)`, `isSecretKey(name)` | Secret redaction for text and for nested values, and the property names whose value is always a secret. |
 | `toolManifest`, `writeManifest`, `manifestDifferences` | Build, write and compare the tool manifest. |
-| `PROTOCOL`, `DEFAULT_TIMEOUT_MS`, `MAX_TIMEOUT_MS`, `MAX_SUMMARY_BYTES`, `MAX_DATA_BYTES` | Contract constants. |
+| `PROTOCOL`, `DEFAULT_TIMEOUT_MS`, `MAX_TIMEOUT_MS`, `MAX_SUMMARY_BYTES`, `MAX_DATA_BYTES`, `MAX_INPUT_BYTES`, `DEFAULT_MAX_CONCURRENT_CALLS`, `ERROR_META_KEY`, `REPORT_META_KEY` | Contract constants. |
 
-The TypeScript types `ToolDefinition`, `ServerDefinition`, `ToolContext`, `ToolResult`, `ToolAnnotations`, `ObjectSchema`, `ToolManifest` and `ServeOptions` are exported too.
+The TypeScript types `ToolDefinition`, `ServerDefinition`, `ToolContext`, `ToolResult`, `ToolAnnotations`, `ObjectSchema`, `ToolManifest`, `ServeOptions` and `LogEntry` are exported too.
+
+### Server options
+
+| Option | Meaning |
+| --- | --- |
+| `env` | Environment to read `ARMOTUSITIO_PROJECT_ROOT` and `ARMOTUSITIO_LOCALE` from. Default `process.env`. |
+| `log(entry)` | Receives what the client must not see: unexpected tool failures, failures of tools that kept running after their call ended, and progress that could not be sent. Message and stack are already redacted. Default: one JSON line on stderr. |
+| `maxConcurrentCalls` | Calls running at once; more fail with `EXT_KIT_BUSY`. A tool that ignores its signal holds its slot until it really stops. Default 16. |
 
 ### The tool context
 
@@ -172,7 +182,9 @@ Your `run(input, context)` function receives:
 | --- | --- |
 | `summary` | Short text for the model. Required. |
 | `data` | Structured result, validated against `outputSchema` when the tool declares one. |
-| `report` | Project-relative path of a full report the tool wrote, when there is one. |
+| `report` | Path of a full report the tool wrote, when there is one: relative to the project, or absolute inside it. It must stay inside the project. The client receives it relative, with `/`. |
+
+The client receives the summary as text. With an `outputSchema`, `structuredContent` is exactly `data` and the report travels in `_meta["armotusitio.com.ar/report"]`. Without one, the report is also added to `structuredContent.report`. A tool that declares an `outputSchema` must return `data`.
 
 ## Annotations and permissions
 
@@ -189,17 +201,19 @@ A tool cannot be both read-only and destructive. When in doubt, mark the tool as
 
 ## Errors
 
-A failed call returns `isError: true`, a text line `CODE: message` and `structuredContent.error` with `{ code, message }`. The IDE explains each code to the user in plain words.
+A failed call returns `isError: true`, a text line `CODE: message` and `{ code, message }` in `_meta["armotusitio.com.ar/error"]`. Tools without an `outputSchema` also return it as `structuredContent.error`. Tools with one do not, because clients check `structuredContent` against the output schema even on errors. The IDE explains each code to the user in plain words.
 
 | Code | When |
 | --- | --- |
-| `EXT_KIT_INVALID_INPUT` | The input does not match `inputSchema`. |
-| `EXT_KIT_INVALID_OUTPUT` | The tool returned data that does not match `outputSchema`, or data over the size limit. |
-| `EXT_KIT_PATH_OUTSIDE_PROJECT` | A path would leave the project. |
+| `EXT_KIT_INVALID_INPUT` | The input does not match `inputSchema`, or is over the size limit. |
+| `EXT_KIT_INVALID_OUTPUT` | The tool returned no summary, data that is not an object or does not match `outputSchema`, no data despite an `outputSchema`, data over the size limit, or a report outside the project. |
+| `EXT_KIT_PATH_OUTSIDE_PROJECT` | A path would leave the project, or names a Windows device. |
+| `EXT_KIT_PROJECT_UNAVAILABLE` | The project folder does not exist or is not a folder. The next call looks for it again. |
 | `EXT_KIT_TIMEOUT` | The call reached its `timeoutMs`. |
 | `EXT_KIT_CANCELLED` | The client cancelled the call. |
+| `EXT_KIT_BUSY` | `maxConcurrentCalls` calls are already running. |
 | `EXT_KIT_UNKNOWN_TOOL` | The client asked for a tool the server does not have. |
-| `EXT_KIT_FAILED` | An unexpected error. Details stay out of the response. |
+| `EXT_KIT_FAILED` | An unexpected error. Details stay out of the response and go to the server's `log`. |
 | `EXT_<EXTENSION>_<CAUSE>` | Your own `ToolError`, for example `EXT_SATURIVO_NOT_READY`. |
 
 ## Limits
@@ -210,6 +224,8 @@ A failed call returns `isError: true`, a text line `CODE: message` and `structur
 | Maximum timeout per call | 30 minutes |
 | Summary text | 4 KB after redaction; longer text is cut with a visible marker |
 | Structured data | 256 KB |
+| Input arguments | 1 MB |
+| Concurrent calls | 16 by default (`maxConcurrentCalls`) |
 | Tool description | 10 to 1024 characters |
 
 ## Environment
@@ -221,10 +237,13 @@ A failed call returns `isError: true`, a text line `CODE: message` and `structur
 
 ## Security
 
-- Paths are resolved with `realpath` and checked for containment, so symbolic links and junctions cannot escape the project.
-- Secrets are redacted from everything the server sends, including progress messages and error text.
-- Unexpected errors are reported as `EXT_KIT_FAILED` without stack traces or absolute paths.
-- Schemas are compiled in strict mode and objects reject unknown properties.
+- Paths are resolved with `realpath` and checked for containment, so symbolic links and junctions cannot escape the project. Windows device names are refused. The check happens when the path is resolved: a link someone creates afterwards is not covered.
+- Secrets are redacted from everything the server sends, including progress messages and error text. Text is redacted by the shape of the credential; structured data also by property name (`password`, `apiKey`, `clientSecret`, `accessToken`...).
+- In the text the client receives, the project folder becomes a relative path and the home folder, which names the user, becomes `~`. Control characters and bidirectional overrides are removed. Structured data keeps its paths.
+- Unexpected errors are reported as `EXT_KIT_FAILED` without stack traces or absolute paths; the redacted details go to the server's `log`.
+- Input size and concurrent calls are bounded; a tool that ignores cancellation keeps its slot until it stops.
+- Schemas are compiled in strict mode, also when the manifest is built, and objects reject unknown properties.
+- The manifest CLI refuses unknown flags, so a mistyped `--check` cannot overwrite the manifest.
 - Releases are published from GitHub Actions through npm trusted publishing (OIDC), with provenance and no stored npm token.
 
 To report a vulnerability, please open a [private security advisory](https://github.com/Drako01/armotusitio-mcp-kit/security/advisories/new) instead of a public issue.
@@ -242,7 +261,7 @@ To report a vulnerability, please open a [private security advisory](https://git
 
 | | Supported |
 | --- | --- |
-| Node.js | 20, 22 and 24 |
+| Node.js | 20.3 or later: 20, 22 and 24 |
 | Operating systems | Windows and Linux, tested in CI; macOS expected to work |
 | MCP SDK | `@modelcontextprotocol/sdk` 1.32 |
 | Module format | ESM |
@@ -267,11 +286,11 @@ Pull requests are welcome. Please keep changes focused, add tests for new behavi
 
 - **Mismos nombres y permisos.** Cada herramienta declara si solo lee, si borra algo o si sale a internet, y el IDE decide con eso cuándo pedir permiso.
 - **Archivos seguros.** Ninguna herramienta puede salir de la carpeta del proyecto.
-- **Sin secretos a la vista.** Las claves y los tokens se tapan antes de mostrarse.
+- **Sin secretos a la vista.** Las claves y los tokens se tapan antes de mostrarse, y las rutas de tu carpeta personal no llegan al modelo.
 - **Errores claros.** Cada error tiene un código fijo que el IDE explica en palabras simples.
-- **Con límites.** Cada herramienta tiene tiempo máximo, se puede cancelar y avisa cómo va.
+- **Con límites.** Cada herramienta tiene tiempo máximo, se puede cancelar y avisa cómo va. También hay límites para el tamaño de la entrada y para las llamadas simultáneas.
 
-Instalación: `npm install @armotusitio/mcp-kit` (necesita Node.js 20 o superior).
+Instalación: `npm install @armotusitio/mcp-kit` (necesita Node.js 20.3 o superior).
 
 ## License
 

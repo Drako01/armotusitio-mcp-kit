@@ -61,7 +61,9 @@ export interface ServerDefinition {
 
 const SERVER_NAME = /^[a-z][a-z0-9]*$/;
 const TOOL_NAME = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/;
-const ANNOTATIONS = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'] as const;
+/** Semantic Versioning 2.0.0, with optional pre-release and build parts. */
+const SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+const ANNOTATIONS =['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'] as const;
 export const DEFAULT_TIMEOUT_MS = 120_000;
 export const MAX_TIMEOUT_MS = 30 * 60_000;
 
@@ -75,6 +77,7 @@ function checkObjectSchema(owner: string, schema: ObjectSchema | undefined): voi
 /** Checks a tool against the common contract; the error says which rule it breaks. */
 export function defineTool<Input, Output>(tool: ToolDefinition<Input, Output>): ToolDefinition<Input, Output> {
 	if (!TOOL_NAME.test(tool.name)) { throw new TypeError('Tool name must be snake_case <extension>_<verb>_<object>: ' + tool.name); }
+	if (typeof tool.run !== 'function') { throw new TypeError(tool.name + ': run must be a function'); }
 	if (typeof tool.description !== 'string' || tool.description.length < 10 || tool.description.length > 1024) { throw new TypeError(tool.name + ': description must be 10 to 1024 characters'); }
 	checkObjectSchema(tool.name + ' input', tool.inputSchema);
 	checkObjectSchema(tool.name + ' output', tool.outputSchema);
@@ -89,7 +92,8 @@ export function defineTool<Input, Output>(tool: ToolDefinition<Input, Output>): 
 /** Checks a whole server: its name, unique tool names and that each tool belongs to it. */
 export function defineServer(server: ServerDefinition): ServerDefinition {
 	if (!SERVER_NAME.test(server.name)) { throw new TypeError('Server name must be lower case letters and digits: ' + server.name); }
-	if (!/^\d+\.\d+\.\d+/.test(server.version)) { throw new TypeError('Server version must be semantic: ' + server.version); }
+	if (typeof server.version !== 'string' || !SEMVER.test(server.version)) { throw new TypeError('Server version must be semantic: ' + server.version); }
+	if (!Array.isArray(server.tools)) { throw new TypeError(server.name + ': tools must be an array'); }
 	const names = new Set<string>();
 	for (const tool of server.tools) {
 		defineTool(tool);
