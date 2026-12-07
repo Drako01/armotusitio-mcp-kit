@@ -1,6 +1,6 @@
 {
 	"name": "@armotusitio/mcp-kit",
-	"version": "0.1.2",
+	"version": "0.2.0",
 	"description": "Shared kit for the MCP servers of the ArmotuSitio extensions: one contract, safe paths, secret redaction, stable errors and a tool manifest checked against what the server serves.",
 	"license": "MIT",
 	"author": {
@@ -39,7 +39,7 @@
 		"LICENSE"
 	],
 	"engines": {
-		"node": ">=20"
+		"node": ">=20.3.0"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
